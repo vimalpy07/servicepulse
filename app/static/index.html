@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ServicePulse · Operations overview</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/styles.css">
+<script defer src="/static/vendor/chart.umd.min.js"></script>
+<script defer src="/static/dashboard.js"></script>
+</head>
+<body>
+<header><div class="wrap row">
+<div class="brand"><svg aria-hidden="true" viewBox="0 0 34 34"><path d="M3 18h7l4-11 6 20 4-13 2 4h5"/></svg>Service<span>Pulse</span></div>
+<span class="subtitle">Operations intelligence</span>
+<div class="history"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8M12 7v5l4 2"/></svg>Historical dataset <b id="period"></b></div>
+</div></header>
+<main class="wrap">
+<div class="top row">
+<div><h1>Operations overview</h1><div id="range"></div></div>
+<fieldset id="controls" disabled><legend class="sr">Reporting filters</legend>
+<label>Service<select id="service"><option value="">All services</option></select></label>
+<label>Start date<input type="date" id="start" required></label>
+<label>End date<input type="date" id="end" required></label>
+<button id="reset"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg>Reset filters</button>
+</fieldset></div>
+<div role="status" id="state">Loading dashboard…</div>
+<noscript>Enable JavaScript to load the dashboard.</noscript>
+<div id="results" hidden>
+<section id="cards" aria-label="Key performance indicators"></section>
+<section id="alerts" aria-label="Degradation alerts"></section>
+<section><div class="row"><h2>Daily trends</h2><button id="toggle" aria-expanded="false" aria-controls="daily">View daily data</button></div>
+<div id="charts"></div><div class="scroll panel" id="daily" hidden tabindex="0"></div></section>
+<section><h2>Service performance</h2><div class="scroll panel" tabindex="0" role="region" aria-label="Service performance">
+<table><caption class="sr">Service totals and median latency for the selected period</caption>
+<thead><tr id="headers"></tr></thead><tbody id="body"></tbody></table></div></section>
+</div>
+<section class="panel quality"><h2>Data quality &amp; coverage</h2><p id="coverage"></p><div id="quality"></div></section>
+</main>
+<footer class="wrap row">ServicePulse · Historical analysis<a href="/docs">API documentation ↗</a></footer>
+</body></html>

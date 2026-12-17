@@ -99,7 +99,8 @@ h1{font-size:24px}
 fieldset{display:grid;width:100%;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 label:first-of-type{grid-column:1/-1}
 #reset{grid-column:1/-1}
-#cards,#charts,.metrics{grid-template-columns:1fr}
+#cards,.metrics{grid-template-columns:1fr}
+#charts{grid-template-columns:minmax(0,1fr)}
 .card{padding:12px 16px}
 .card strong{margin:0;font-size:25px}
 .spark{display:block;width:32%}

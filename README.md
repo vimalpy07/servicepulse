@@ -1,16 +1,36 @@
-# ServicePulse — Operations Intelligence Dashboard
+# ServicePulse — Service Performance & Cost Analytics Dashboard
 
-## Overview
+ServicePulse is a compact, portfolio-ready web application for reviewing historical service traffic, error rates, latency, and operational cost. It combines a typed FastAPI backend, a deterministic synthetic dataset generator, transparent data-quality checks, and a responsive vanilla JavaScript dashboard.
 
-ServicePulse helps an operations lead review historical traffic, identify rising error rates or latency and investigate a service over a selected period.
+> **Synthetic data disclosure:** ServicePulse ships with a deterministic synthetic data generator. The default dataset is generated locally on first start and contains 240 synthetic observations (8 services × 30 days). It contains no real traffic and no proprietary or customer data. The data file is untracked by Git.
+
+## Screenshots
+
+Both screenshots show the deterministic synthetic dataset.
+
+**Desktop dashboard (1440 px)**
+
+![ServicePulse desktop dashboard showing synthetic data](docs/images/desktop-1440.png)
+
+**Mobile dashboard (390 px)**
+
+![ServicePulse mobile dashboard showing synthetic data](docs/images/mobile-390.png)
+
+## Features
+
+- **Request and error analytics** — total requests, total errors, and weighted error rate for any date range and service.
+- **Cost analytics** — validated USD cost totals using decimal arithmetic; invalid or negative costs are excluded with a visible explanation.
+- **Latency analytics** — median of daily p95 latency values, with missing values kept as gaps instead of guessed.
+- **Degradation detection** — compares the latest seven days with the previous seven days for weighted error rate and median daily p95 latency.
+- **Interactive dashboard** — KPI cards, charts, alerts, sortable service table, daily data table, date and service filters, retry states, and a data-quality panel.
+- **Data validation** — detects duplicates, conflicting service-days, unknown service labels, missing latency, invalid costs, malformed records, and missing service-days.
+- **Local assets only** — Chart.js and Swagger UI are bundled locally, so the dashboard and API docs make no external requests after installation.
+- **Responsive layout** — tested in Chromium at desktop (1440 px) and mobile (390 px) viewport widths.
+- **Automated tests** — deterministic generator, validation, cleaning, analytics, API endpoints, static assets, and startup without a dataset.
 
 ## Quick start
 
-Use Python 3.11 or newer from the project root.
-
-**Required evaluator setup.** The original assessment dataset is intentionally excluded from Git because redistribution permission is unconfirmed. A fresh clone requires an authorized copy. Create the `data/` directory in the project root and place the unchanged file at `data/service-usage.json` before starting the application or running the full test suite. The application does not download or generate a replacement.
-
-The API and static-serving tests load the application during collection. The data loader integration test also reads the supplied file. The synthetic analytics tests can run independently with `python -m pytest -q tests/test_analytics.py`.
+Requirements: Python 3.11 or newer.
 
 **Windows PowerShell**
 
@@ -18,6 +38,7 @@ The API and static-serving tests load the application during collection. The dat
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
+python run.py
 ```
 
 **macOS or Linux**
@@ -26,88 +47,202 @@ python -m pip install -r requirements.txt
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-```
-
-With the environment active, start the dashboard and API together.
-
-```sh
 python run.py
 ```
 
-Open [the dashboard](http://127.0.0.1:8000/) or [interactive API docs](http://127.0.0.1:8000/docs). Use Ctrl+C to stop. Run `python -m pytest -q` to test. Port 8000 must be free.
+Open the dashboard at <http://127.0.0.1:8000/> and the API documentation at <http://127.0.0.1:8000/docs>. Stop the server with Ctrl+C.
 
-## Key features
+The server reads optional `HOST` and `PORT` environment variables. Defaults are `127.0.0.1` and `8000`.
 
-- Review requests, weighted error rate and validated cost. The small lines show daily values for the selected period.
-- Choose **Investigate service** to view daily p95 alongside request and error trends. Open **View daily data** for exact values and gaps.
-- Filter by inclusive dates, sort the service table or select a service by name. **Reset filters** restores the full period.
-- Compare filtered coverage with dataset-wide cleaning decisions. An unavailable quality report can be retried independently.
+```sh
+HOST=0.0.0.0 PORT=8000 python run.py
+```
 
-## Architecture
+On Windows PowerShell:
 
-Raw JSON → Validation and cleaning → Analytics → FastAPI → Browser dashboard
+```powershell
+$env:HOST = "0.0.0.0"; $env:PORT = "8000"; python run.py
+```
 
-At startup, `app/data_loader.py` validates and cleans an in-memory copy. `app/analytics.py` calculates summaries and comparisons. FastAPI in `app/main.py` provides typed request validation, API documentation and static file serving through one process. Vanilla JavaScript keeps the UI build-free and renders the same metrics the API provides. Restart after changing the source file.
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for production notes.
 
-Chart.js 4.4.9 ([MIT](app/static/vendor/Chart.js-LICENSE)) and Swagger UI 5.21.0 ([Apache 2.0](app/static/vendor/swagger/LICENSE), [notice](app/static/vendor/swagger/NOTICE)) are bundled locally. No external requests are needed to use the dashboard or Swagger UI after installation.
+### Generate the synthetic dataset manually
 
-## Data handling
+The application generates `data/service-usage.json` automatically when the file is missing. To create it explicitly:
 
-The loader validates required fields, dates, identifiers and numeric ranges in memory. It sorts observations by date and service and reports exclusions separately from gaps.
+```sh
+python -m app.synthetic
+```
 
-- Count exact duplicate rows once. Quarantine conflicting daily records and unrecognized labels. Guessing a service from traffic or letter case could misattribute its requests.
-- Keep missing latency null. Exclude missing or negative costs only from cost calculations. A negative charge could be a credit, but the input does not establish its meaning.
-- Preserve valid fields and leave missing service-days unavailable. The original file stays unchanged.
+The generator uses a fixed seed, so every run produces identical records. It refuses to overwrite an existing file. To write to another location, use `python -m app.synthetic --output path/to/file.json`; existing target files are still never overwritten. Delete the file yourself before regenerating it.
 
-## Metric definitions
-
-| Metric | Calculation |
-|---|---|
-| Requests | Sum accepted request counts. |
-| Weighted error rate | 100 × total errors / total requests. Undefined for zero requests. |
-| Validated operational cost | Sum valid USD amounts using decimal arithmetic. |
-| Median daily p95 | Median of a service’s available daily p95 values. Daily percentiles cannot reconstruct a request-level p95. |
-| Observation coverage | Accepted service-days / expected service-days within the selected snapshot dates. |
-
-Unavailable measurements appear as gaps or dashes. Partial totals exclude missing observations.
-
-## Degradation detection
-
-Each service compares the seven calendar days ending on the selected end date with the preceding seven, using only selected observations. Each metric needs five usable days per window. Zero-traffic days cannot establish error rates. A zero baseline skips that metric because relative change is undefined.
-
-Both rules require at least 50% growth. Weighted error rate must also rise by at least 0.2 percentage points (pp). Latency uses the median daily p95. These are review heuristics. A service can have one comparable metric and insufficient evidence for the other. An absence of alerts does not guarantee stability.
-
-## API endpoints
-
-| GET route | Response |
-|---|---|
-| `/api/health` | Application readiness |
-| `/api/services` | Canonical services and date bounds |
-| `/api/dashboard` | Filters, KPIs, service summaries, daily trends, insights and coverage |
-| `/api/data-quality` | Dataset-wide exclusions, source row numbers and missing service-days |
-| `/openapi.json` | API schema |
-
-Use optional `service`, `start_date` and `end_date` parameters on `/api/dashboard`. Use a canonical identifier from `/api/services` and inclusive YYYY-MM-DD dates. Invalid services, malformed dates and reversed ranges return 422. Valid empty selections return 200 with null metrics.
-
-## Testing
+### Run the tests
 
 ```sh
 python -m pytest -q
 python -m pip check
 ```
 
-The integration tests derive reference values from the authorized local JSON. Tests cover cleaning, calculations, alert boundaries, API responses and local asset serving. Separate browser checks covered filters, sorting, retries, missing values and delayed responses. Browser automation tools are unnecessary for startup or pytest.
+## Synthetic data and custom datasets
 
-## How Codex was used
+- The default dataset path is `data/service-usage.json`. It is ignored by `.gitignore` and is never committed.
+- When the default file is missing, startup generates it with `app/synthetic.py` and labels it **Synthetic dataset** in the API and dashboard.
+- An existing default file is never overwritten automatically.
+- To use your own authorized dataset, place a JSON array at `data/service-usage.json` with the same schema. Only use data you are allowed to process and redistribute where required. The application labels a file that does not match the generator output as **Local dataset**.
+- Deliberately invalid records for validation tests live separately in `tests/fixtures/`. They are synthetic test fixtures and are not part of the generated dataset.
 
-The developer specified the assessment goals, approved the architecture and phased implementation, refined the handling of ambiguous records and accepted the desktop design. Codex assisted with planning, inspected the raw data independently, implemented the backend and dashboard, wrote and ran tests, automated browser checks and prepared the documentation. During final QA, Codex reproduced and corrected a date underflow and a misleading comparison status for incomplete windows.
+### Dataset schema
 
-## Trade-offs and limitations
+Each record is a JSON object:
 
-The application reads a historical snapshot into memory. It has no persistent database or live monitoring. The canonical service list, calendar and one-observation-per-service-day assumption are specific to this assessment. Missing days limit comparisons and alert thresholds need operational calibration.
+| Field | Type | Rule |
+|---|---|---|
+| `date` | string | `YYYY-MM-DD` within the available range (2026-10-01 to 2026-10-30). |
+| `service` | string | Must match one of the canonical service names from `app/data_loader.py`. |
+| `region` | string | Non-empty string. |
+| `requests` | integer | `>= 0`. |
+| `errors` | integer | `0 <= errors <= requests`. |
+| `p95_ms` | number or `null` | Non-negative finite number. |
+| `cost_usd` | number or `null` | Finite number. Missing or negative values are excluded from cost totals. |
 
-Chrome was tested at 1440, 1024, 768 and 390 CSS pixels. Edge received a startup and investigation smoke test. Keyboard and layout checks were limited to desktop browser automation. Physical devices, screen readers, Firefox, Safari, macOS and Linux were not tested. No formal accessibility audit was performed.
+## Data validation and cleaning
 
-## What I would improve next
+The loader validates and cleans records in memory. The source file is never modified.
 
-Require stable upstream service IDs and an explicit data-quality contract for daily uniqueness, field availability and billing credits. Stable IDs would resolve ambiguous labels without guessing from traffic patterns.
+- Exact duplicate rows are counted once.
+- Conflicting observations for the same service and day are quarantined.
+- Unrecognized service labels are quarantined; the loader never guesses a service from traffic or letter case.
+- Missing latency stays `null` and is excluded from latency statistics.
+- Missing or negative costs are set to `null` only for cost calculations; other valid fields in the record are kept.
+- Missing service-days are reported as coverage gaps and are not filled with invented values.
+
+Every exclusion is exposed in `GET /api/data-quality` and in the dashboard's **Data quality & coverage** panel.
+
+## Architecture
+
+```text
+Synthetic generator or local JSON
+        │
+        ▼
+app/data_loader.py  →  validation, cleaning, quality report
+        │
+        ▼
+app/analytics.py    →  KPIs, service summaries, trends, coverage, insights
+        │
+        ▼
+app/main.py         →  FastAPI routes, OpenAPI docs, static file serving
+        │
+        ▼
+app/static/         →  HTML, CSS, vanilla JavaScript, Chart.js
+```
+
+| Path | Purpose |
+|---|---|
+| `app/main.py` | FastAPI application, routes, version `1.0.0`. |
+| `app/data_loader.py` | Dataset schema constants, validation, cleaning, loading, auto-generation hook. |
+| `app/analytics.py` | All metric calculations and degradation rules. |
+| `app/synthetic.py` | Deterministic standard-library generator and safe writer. |
+| `app/static/` | Dashboard frontend and locally bundled vendor assets with licenses. |
+| `run.py` | Local server entry point with `HOST` and `PORT` support. |
+| `tests/` | Automated tests and synthetic invalid-record fixtures. |
+| `docs/` | Architecture, roadmap, project state, test report, and deployment notes. |
+
+More detail is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## API endpoints
+
+| Method | Route | Purpose |
+|---|---|---|
+| GET | `/` | Dashboard page. |
+| GET | `/docs` | Local Swagger UI API documentation. |
+| GET | `/openapi.json` | OpenAPI schema. |
+| GET | `/api/health` | Readiness status and dataset source (`synthetic` true or false). |
+| GET | `/api/services` | Canonical service names and available date range. |
+| GET | `/api/dashboard` | Filtered KPIs, service summaries, daily trends, insights, and coverage. |
+| GET | `/api/data-quality` | Dataset-wide cleaning report, missing service-days, and source label. |
+
+`GET /api/dashboard` accepts optional `service`, `start_date`, and `end_date` query parameters. Dates are inclusive and use `YYYY-MM-DD`. A service must be a canonical identifier from `/api/services`. Invalid services, malformed dates, and reversed date ranges return HTTP 422. Valid selections outside the dataset range return HTTP 200 with empty trends and null metrics.
+
+Example:
+
+```text
+GET /api/dashboard?service=search&start_date=2026-10-01&end_date=2026-10-30
+```
+
+## Metric definitions
+
+| Metric | Calculation |
+|---|---|
+| Requests | Sum of accepted request counts. |
+| Errors | Sum of accepted error counts. |
+| Weighted error rate | `100 × total errors / total requests`. Undefined (`null`) when requests are zero. |
+| Validated operational cost | Sum of valid USD costs using decimal arithmetic. |
+| Median daily p95 | Median of a service's available daily p95 latency values. Daily percentiles cannot reconstruct a request-level p95. |
+| Observation coverage | Accepted service-days divided by expected service-days for the selected dates and services. |
+
+Unavailable measurements appear as gaps, null values, or dashes. Partial totals exclude missing observations.
+
+## Degradation detection
+
+Each service compares the seven calendar days ending on the selected end date with the preceding seven days. Each metric needs at least five usable days in each window.
+
+- **Weighted error rate** needs at least 50% growth and an absolute rise of at least 0.2 percentage points.
+- **Median daily p95 latency** needs at least 50% growth.
+- A zero baseline skips the metric because relative change is undefined.
+- A service may have enough data for one metric and not the other.
+
+These rules are review heuristics, not incident guarantees. No alert does not prove that a service is healthy.
+
+## Testing
+
+```sh
+python -m pytest -q
+```
+
+Current result: **44 passed**. Tests cover deterministic generation, data validation, duplicate and conflict handling, missing values, analytics, degradation thresholds, API endpoints, static asset serving, and automatic dataset creation on a clean checkout. See [docs/TEST_REPORT.md](docs/TEST_REPORT.md) for commands, outputs, and unverified items.
+
+## Limitations
+
+- Data is a single historical snapshot loaded into memory at startup. There is no database and no live monitoring.
+- The canonical service list, date range, and one-observation-per-service-day assumption are defined in `app/data_loader.py` for this dataset.
+- Degradation thresholds are simple heuristics that need operational calibration.
+- No authentication, multi-user access, or write operations exist. The API is read-only.
+- The frontend is tested with desktop Chromium. Firefox, Safari, physical devices, and screen readers were not verified.
+- The dataset must be generated or supplied locally; the repository does not store data files.
+
+## Future vision (documentation only)
+
+ServicePulse is designed as a foundation that could later grow beyond one synthetic dataset. The following integrations are **planned ideas only** and are **not implemented**:
+
+- **Cloud platforms:** AWS, Azure, Google Cloud, Oracle Cloud, DigitalOcean, Firebase, Cloudflare.
+- **Deployment platforms:** Vercel, Render, Railway.
+- **Containers and orchestration:** Docker, Kubernetes.
+- **Observability:** Prometheus, OpenTelemetry.
+- **Infrastructure:** on-premises infrastructure, custom APIs, and webhooks.
+
+No cloud SDKs, credentials, collectors, or network integrations are included in v1.0.0. See [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Data and redistribution
+
+- No proprietary, assessment, customer, or production dataset is included in this repository or its Git history.
+- The default dataset is generated by deterministic code from fixed constants and a fixed random seed.
+- `data/service-usage.json` is ignored so local real or authorized data cannot be committed by accident.
+- A public repository does not grant permission to redistribute third-party data. Only add datasets that you are authorized to use and share.
+
+## Third-party assets
+
+- Chart.js 4.4.9 — MIT License, see `app/static/vendor/Chart.js-LICENSE`.
+- Swagger UI 5.21.0 — Apache License 2.0, see `app/static/vendor/swagger/LICENSE` and `NOTICE`.
+
+No project-level license file has been selected yet.
+
+## Documentation map
+
+- [AGENTS.md](AGENTS.md) — working rules for AI coding agents.
+- [LEARNING.md](LEARNING.md) — beginner-friendly explanations of the code and changes.
+- [CHANGELOG.md](CHANGELOG.md) — release history.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — modules, data flow, and metrics.
+- [docs/ROADMAP.md](docs/ROADMAP.md) — planned direction and future vision.
+- [docs/PROJECT_STATE.md](docs/PROJECT_STATE.md) — current verified state and pending steps.
+- [docs/TEST_REPORT.md](docs/TEST_REPORT.md) — actual test, browser, and security results.
+- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — production start command and environment variables.

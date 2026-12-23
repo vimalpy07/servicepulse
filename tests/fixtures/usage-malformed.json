@@ -1,0 +1,11 @@
+[
+  {
+    "date": "2026-10-01",
+    "service": "ledger",
+    "region": "ap-south",
+    "requests": 10,
+    "errors": 11,
+    "p95_ms": 50.0,
+    "cost_usd": 1.0
+  }
+]

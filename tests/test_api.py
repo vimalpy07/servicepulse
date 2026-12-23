@@ -8,21 +8,18 @@ from statistics import median
 import httpx
 import pytest
 
+import app.main as main
+from app.data_loader import clean
 from app.main import app
 
 URL = "/api/dashboard"
 SOURCE = Path(__file__).resolve().parents[1] / "data" / "service-usage.json"
+# Importing app.main generates the default synthetic dataset when it is missing.
 RAW = json.loads(SOURCE.read_text(encoding="utf-8-sig"), parse_float=Decimal)
-# Independent snapshot oracle. Only exact, lower-case canonical labels count.
 NAMES = {"auth-api", "payments-api", "search", "notifications",
          "reports", "media-resize", "web-gateway", "ledger"}
 DAYS = [(date(2026, 10, 1) + timedelta(days=i)).isoformat() for i in range(30)]
-CANONICAL = [r for r in RAW if r["service"] in NAMES]
-UNIQUE = [r for i, r in enumerate(CANONICAL) if r not in CANONICAL[:i]]
-INDEX = {(r["service"], r["date"]): r for r in UNIQUE}
-GAPS = [(s, day) for s in sorted(NAMES) for day in DAYS if (s, day) not in INDEX]
-LATENCY_GAPS = [key for key, r in INDEX.items() if r["p95_ms"] is None]
-BAD_COSTS = [key for key, r in INDEX.items() if r["cost_usd"] is None or r["cost_usd"] < 0]
+INDEX = {(r["service"], r["date"]): r for r in RAW}
 
 
 def get(path, **kwargs):
@@ -51,9 +48,17 @@ def expected_kpis(rows):
                 observations=len(rows), cost_observations=len(costs))
 
 
+def sample(day, service="ledger", requests=1000, errors=4, latency=100.0, cost=0.1):
+    return dict(date=day, service=service, region="west", requests=requests,
+                errors=errors, p95_ms=latency, cost_usd=cost)
+
+
 def test_discovery():
     assert get("/").status_code == 200
-    assert get("/api/health").json()["status"] == "ok"
+    health = get("/api/health").json()
+    assert health["status"] == "ok"
+    assert health["synthetic"] is True
+    assert health["source"] == "synthetic"
     info = get("/api/services").json()
     assert sorted(info["services"]) == sorted(NAMES)
     assert info["available_range"] == dict(start_date=DAYS[0], end_date=DAYS[-1])
@@ -61,29 +66,28 @@ def test_discovery():
 
 def test_dashboard():
     d = get(URL).json()
-    assert len(INDEX) == len(UNIQUE)
-    assert d["kpis"] == expected_kpis(UNIQUE)
+    assert len(INDEX) == len(RAW) == 240
+    assert d["kpis"] == expected_kpis(RAW)
     assert [r["date"] for r in d["trends"]] == DAYS
     assert sorted(r["service"] for r in d["services"]) == sorted(NAMES)
     assert all("p95_ms" not in p for p in d["trends"])
 
     expected = {}
     for name in NAMES:
-        weeks = [[INDEX[name, day] for day in days if (name, day) in INDEX]
-                 for days in (DAYS[-14:-7], DAYS[-7:])]
+        weeks = [[INDEX[name, day] for day in days] for days in (DAYS[-14:-7], DAYS[-7:])]
         traffic = [[r for r in week if r["requests"]] for week in weeks]
         latency = [[r["p95_ms"] for r in week if r["p95_ms"] is not None] for week in weeks]
         for metric, samples, measure in (("error_rate_pct", traffic, weighted),
                                          ("median_daily_p95_ms", latency, median)):
             if any(len(week) < 5 for week in samples):
                 continue
-            old, new = map(measure, samples)
+            old, new = (float(measure(sample)) for sample in samples)
             if not old or new / old < 1.5:
                 continue
             if metric == "error_rate_pct" and new - old < 0.2:
                 continue
             expected[name, metric] = (old, new)
-    assert expected, "This assessment fixture must exercise degradation detection"
+    assert expected, "The synthetic fixture must exercise degradation detection"
     assert len(d["insights"]) == len(expected)
     actual = {(a["service"], a["metric"]): (a["previous"], a["recent"]) for a in d["insights"]}
     assert actual.keys() == expected.keys()
@@ -93,26 +97,30 @@ def test_dashboard():
 
 def test_quality():
     q = get("/api/data-quality").json()
-    assert q["raw_count"] == len(RAW)
-    assert q["accepted_count"] == len(UNIQUE)
-    assert q["duplicates_removed"] == len(CANONICAL) - len(UNIQUE)
-    assert q["quarantined_count"] == len(RAW) - len(CANONICAL)
-    assert q["missing_latency_count"] == len(LATENCY_GAPS)
-    assert q["invalid_cost_count"] == len(BAD_COSTS)
-    assert sorted((r["service"], r["date"]) for r in q["missing_service_dates"]) == GAPS
+    assert q["raw_count"] == len(RAW) == 240
+    assert q["accepted_count"] == 240
+    assert q["duplicates_removed"] == 0
+    assert q["quarantined_count"] == 0
+    assert q["missing_latency_count"] == 0
+    assert q["invalid_cost_count"] == 0
+    assert q["missing_service_dates"] == []
+    assert q["issues"] == []
+    assert q["synthetic"] is True
+    assert q["source"] == "synthetic"
 
 
-@pytest.mark.parametrize("key,field", [
-    *((key, "cost_usd") for key in BAD_COSTS),
-    *((key, "p95_ms") for key in LATENCY_GAPS),
-    *((key, "requests") for key in GAPS),
+@pytest.mark.parametrize("day,raw,field", [
+    ("2026-10-01", sample("2026-10-01", latency=None), "p95_ms"),
+    ("2026-10-02", sample("2026-10-02", cost=-5.0), "cost_usd"),
+    ("2026-10-03", None, "requests"),
 ])
-def test_daily(key, field):
-    service, day = key
-    d = get(URL, params=dict(service=service, start_date=day, end_date=day)).json()
-    assert [s["service"] for s in d["services"]] == [service]
+def test_daily(monkeypatch, day, raw, field):
+    rows = clean([raw])[0] if raw else []
+    monkeypatch.setattr(main, "rows", rows)
+    d = get(URL, params=dict(service="ledger", start_date=day, end_date=day)).json()
+    assert [s["service"] for s in d["services"]] == ["ledger"]
     assert [r["date"] for r in d["trends"]] == [day]
-    assert d["kpis"] == expected_kpis([INDEX[key]] if key in INDEX else [])
+    assert d["kpis"] == expected_kpis(rows)
     assert d["trends"][0][field] is None
     assert not d["insights"]
 
@@ -134,15 +142,18 @@ def test_first_calendar_day_returns_empty_dashboard():
     assert response.json()["trends"] == response.json()["insights"] == []
 
 
-def test_comparison_requires_enough_days_in_each_window():
-    # Place the missing day at the start of a five-day partial baseline.
-    service, start = GAPS[0]
-    window = DAYS[DAYS.index(start):][:12]
-    assert len(window) == 12
-    result = get(URL, params={"start_date": start, "end_date": window[-1]}).json()
+def test_comparison_requires_enough_days_in_each_window(monkeypatch):
+    window = DAYS[:12]
+    missing_day, recent_end = window[0], window[-1]
+    raw = [sample(day, "payments-api") for day in window]
+    # ledger misses the first day of the 12-day selection, so its older
+    # comparison window has only four usable days.
+    raw += [sample(day, "ledger") for day in window[1:]]
+    rows, _ = clean(raw)
+    monkeypatch.setattr(main, "rows", rows)
+    result = get(URL, params={"start_date": missing_day, "end_date": recent_end}).json()
     by_name = {s["service"]: s for s in result["services"]}
-    available = [INDEX[service, day] for day in window if (service, day) in INDEX]
-    assert by_name[service]["observations"] == len(available)
-    assert not by_name[service]["comparison_available"]
-    assert any(s["comparison_available"] for s in result["services"])
+    assert by_name["ledger"]["observations"] == 11
+    assert not by_name["ledger"]["comparison_available"]
     assert by_name["payments-api"]["comparison_available"]
+    assert any(s["comparison_available"] for s in result["services"])

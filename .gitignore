@@ -23,7 +23,7 @@ screenshots/1024.png
 screenshots/768.png
 screenshots/390.png
 screenshots/search.png
-# Hold locally until redistribution is confirmed.
+# Local datasets (generated synthetic or authorized copies) are never tracked.
 data/service-usage.json
 .DS_Store
 Thumbs.db

@@ -102,8 +102,25 @@ def unique_keys(pairs):
     return obj
 
 
-def load(path=DATA):
+def load(path=None):
+    path = DATA if path is None else Path(path)
+    auto_generated = False
+    if path == DATA and not path.exists():
+        try:
+            from .synthetic import write_dataset
+            write_dataset(path)
+            auto_generated = True
+        except OSError as exc:
+            raise RuntimeError(f"Cannot load {path.name}: {exc}") from exc
     try:
-        return clean(json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_keys))
+        raw = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_keys)
+        rows, report = clean(raw)
     except (ValueError, OSError) as exc:
         raise RuntimeError(f"Cannot load {path.name}: {exc}") from exc
+    is_synthetic = auto_generated
+    if path == DATA and not auto_generated:
+        from .synthetic import is_synthetic_data
+        is_synthetic = is_synthetic_data(raw)
+    report["synthetic"] = is_synthetic
+    report["source"] = "synthetic" if is_synthetic else "local dataset"
+    return rows, report

@@ -9,7 +9,7 @@ from fastapi import FastAPI, HTTPException, Query
 from .analytics import BOUNDS, dashboard
 from .data_loader import START, END, SERVICES, load, parse_date
 
-app = FastAPI(title="ServicePulse", version="1.0", docs_url=None)
+app = FastAPI(title="ServicePulse", version="1.0.0", docs_url=None)
 rows, quality = load()
 Service = Literal[*SERVICES]
 
@@ -38,7 +38,7 @@ def docs():
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok"}
+    return {"status": "ok", "source": quality["source"], "synthetic": quality["synthetic"]}
 
 
 @app.get("/api/services")

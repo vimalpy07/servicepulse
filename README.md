@@ -2,6 +2,10 @@
 
 ServicePulse is a compact, portfolio-ready web application for reviewing historical service traffic, error rates, latency, and operational cost. It combines a typed FastAPI backend, a deterministic synthetic dataset generator, transparent data-quality checks, and a responsive vanilla JavaScript dashboard.
 
+**Live demo:** <https://servicepulse-ibgs.onrender.com> · **API documentation:** <https://servicepulse-ibgs.onrender.com/docs> · **Release:** [v1.0.0 on GitHub](https://github.com/vimalpy07/servicepulse/releases/tag/v1.0.0)
+
+> **Free-tier hosting notice:** ServicePulse runs on the Render Free plan. The service sleeps after 15 minutes without traffic. The first request after sleep can take about one minute. The synthetic dataset is generated again at each start, so demo data does not persist.
+
 > **Synthetic data disclosure:** ServicePulse ships with a deterministic synthetic data generator. The default dataset is generated locally on first start and contains 240 synthetic observations (8 services × 30 days). It contains no real traffic and no proprietary or customer data. The data file is untracked by Git.
 
 ## Screenshots
@@ -15,6 +19,46 @@ Both screenshots show the deterministic synthetic dataset.
 **Mobile dashboard (390 px)**
 
 ![ServicePulse mobile dashboard showing synthetic data](docs/images/mobile-390.png)
+
+## Live deployment
+
+ServicePulse v1.0.0 is live at <https://servicepulse-ibgs.onrender.com>. The public demo uses the deterministic synthetic dataset.
+
+| Item | Value |
+|---|---|
+| Deployment status | Live on Render Free Web Service |
+| Platform | Render Web Service with the native Python runtime, Free plan |
+| Live demo | <https://servicepulse-ibgs.onrender.com> |
+| API documentation | <https://servicepulse-ibgs.onrender.com/docs> |
+| Repository | <https://github.com/vimalpy07/servicepulse> |
+| Release | [v1.0.0](https://github.com/vimalpy07/servicepulse/releases/tag/v1.0.0) |
+| Branch | `main` |
+| Build command | `pip install -r requirements.txt` |
+| Start command | `uvicorn app.main:app --host 0.0.0.0 --port $PORT` |
+| Environment variables | `PYTHON_VERSION=3.11.9`; Render sets `PORT` |
+| Health check | `/api/health` |
+| Database, secrets, config files | None; no `render.yaml`, Dockerfile, or Procfile is needed |
+
+### Free-tier limits
+
+- The Free plan gives the service 0.1 CPU and 512 MB RAM.
+- The service sleeps after 15 minutes with no inbound traffic. The first request after sleep can take about one minute.
+- Local files are lost when the service sleeps, restarts, or redeploys. Startup generates `data/service-usage.json` again from the fixed synthetic seed.
+- The Free plan includes 750 instance hours per workspace each month. A sleeping service uses no instance hours.
+
+### Verified live results (2026-12-23)
+
+| Check | Result |
+|---|---|
+| `GET /api/health` | HTTP 200; `{"status":"ok","source":"synthetic","synthetic":true}` |
+| `GET /api/dashboard` (default range) | 240 observations, 8 services, 30 days; 450,962 requests; 1,984 errors; 0.440% weighted error rate; $101.51 simulated cost; 100% coverage; 2 degradation insights for `search` |
+| `GET /api/dashboard?service=search&start_date=2026-10-01&end_date=2026-10-30` | HTTP 200; 88,214 requests; 408 errors; 0.463% weighted error rate; $15.85 simulated cost |
+| `GET /api/data-quality` | HTTP 200; 240 raw records, 240 accepted, 0 quarantined; `synthetic` true |
+| `GET /api/dashboard?service=nope` and reversed dates | HTTP 422 |
+| `GET /`, `/docs`, `/openapi.json`, bundled Chart.js and Swagger UI files | HTTP 200 |
+| Dashboard in headless Chrome | Page loaded with title `ServicePulse · Operations overview` |
+
+These checks ran against the public HTTPS URL. Interactive browser checks for filters, reset, service investigation, and mobile layout were not repeated against the live URL.
 
 ## Features
 
@@ -64,7 +108,7 @@ On Windows PowerShell:
 $env:HOST = "0.0.0.0"; $env:PORT = "8000"; python run.py
 ```
 
-See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for production notes.
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the Render deployment configuration and production notes.
 
 ### Generate the synthetic dataset manually
 
@@ -215,7 +259,7 @@ Current result: **44 passed**. Tests cover deterministic generation, data valida
 ServicePulse is designed as a foundation that could later grow beyond one synthetic dataset. The following integrations are **planned ideas only** and are **not implemented**:
 
 - **Cloud platforms:** AWS, Azure, Google Cloud, Oracle Cloud, DigitalOcean, Firebase, Cloudflare.
-- **Deployment platforms:** Vercel, Render, Railway.
+- **Deployment platforms:** Vercel and Railway (planned). Render hosts the current public demo.
 - **Containers and orchestration:** Docker, Kubernetes.
 - **Observability:** Prometheus, OpenTelemetry.
 - **Infrastructure:** on-premises infrastructure, custom APIs, and webhooks.
@@ -245,4 +289,4 @@ No project-level license file has been selected yet.
 - [docs/ROADMAP.md](docs/ROADMAP.md) — planned direction and future vision.
 - [docs/PROJECT_STATE.md](docs/PROJECT_STATE.md) — current verified state and pending steps.
 - [docs/TEST_REPORT.md](docs/TEST_REPORT.md) — actual test, browser, and security results.
-- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — production start command and environment variables.
+- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — Render deployment configuration, production start command, and environment variables.

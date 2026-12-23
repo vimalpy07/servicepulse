@@ -308,10 +308,15 @@ async function quality() {
     for (const i of q.missing_service_dates) list.append(el('li',short(i.date)+' · '+i.service+' — Missing observation, left unavailable.'));
     details.append(list,el('p','Missing days remain gaps. Unavailable fields affect only their own measurements. Negative costs may represent credits, but their meaning is unverified.'));
     const counts = [q.duplicates_removed,q.quarantined_count,q.missing_latency_count,q.invalid_cost_count,q.missing_service_dates.length];
-    if (![...counts,q.raw_count,q.accepted_count].every(Number.isInteger)) throw Error();
-    panel.replaceChildren(el('b','Full dataset · '+num(q.accepted_count)+' accepted from '+num(q.raw_count)+' records'),
+    if (![...counts,q.raw_count,q.accepted_count].every(Number.isInteger) || typeof q.synthetic!=='boolean') throw Error();
+    $('dataset').textContent = q.synthetic ? 'Synthetic dataset' : 'Local dataset';
+    if (q.synthetic) $('period').title = 'Deterministic synthetic demonstration data, not real traffic';
+    const label = (q.synthetic ? 'Synthetic dataset' : 'Local dataset')+' · '+num(q.accepted_count)+' accepted from '+num(q.raw_count)+' records';
+    const source = q.synthetic ? [el('p','Synthetic demonstration data generated locally. It does not describe real traffic.')] : [];
+    panel.replaceChildren(el('b',label),...source,
       el('p',['Duplicates removed','Quarantined','Missing latency','Invalid costs','Missing service-days'].map((v,i)=>v+' '+counts[i]).join('  ·  ')),details);
   } catch {
+    $('dataset').textContent = 'Dataset source unavailable';
     panel.replaceChildren('Dataset findings unavailable. ',button('Retry data quality',quality,'link'));
   }
 }

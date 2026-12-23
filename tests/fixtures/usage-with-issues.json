@@ -1,0 +1,65 @@
+[
+  {
+    "date": "2026-10-01",
+    "service": "ledger",
+    "region": "ap-south",
+    "requests": 100,
+    "errors": 2,
+    "p95_ms": 120.0,
+    "cost_usd": 1.5
+  },
+  {
+    "date": "2026-10-01",
+    "service": "ledger",
+    "region": "ap-south",
+    "requests": 100,
+    "errors": 2,
+    "p95_ms": 120.0,
+    "cost_usd": 1.5
+  },
+  {
+    "date": "2026-10-01",
+    "service": "Ledger",
+    "region": "ap-south",
+    "requests": 100,
+    "errors": 2,
+    "p95_ms": 120.0,
+    "cost_usd": 1.5
+  },
+  {
+    "date": "2026-10-02",
+    "service": "ledger",
+    "region": "ap-south",
+    "requests": 100,
+    "errors": 2,
+    "p95_ms": 120.0,
+    "cost_usd": 1.5
+  },
+  {
+    "date": "2026-10-02",
+    "service": "ledger",
+    "region": "ap-south",
+    "requests": 110,
+    "errors": 3,
+    "p95_ms": 120.0,
+    "cost_usd": 1.5
+  },
+  {
+    "date": "2026-10-03",
+    "service": "search",
+    "region": "us-west",
+    "requests": 200,
+    "errors": 1,
+    "p95_ms": null,
+    "cost_usd": -0.5
+  },
+  {
+    "date": "2026-10-04",
+    "service": "search",
+    "region": "us-west",
+    "requests": 200,
+    "errors": 1,
+    "p95_ms": 90.0,
+    "cost_usd": null
+  }
+]
